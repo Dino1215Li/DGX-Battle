@@ -1,0 +1,334 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DGX BATTLE SYSTEM</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;
+background:repeating-linear-gradient(125deg,#080c09 0px,#080c09 70px,#111c13 72px,#080c09 75px);
+color:white;
+font-family:Arial,sans-serif;
+text-align:center;
+min-height:100vh;
+}
+header{
+padding:25px 10px;
+border-bottom:3px solid #91ff00;
+}
+h1{
+margin:0;
+color:#91ff00;
+font-size:clamp(26px,5vw,60px);
+font-style:italic;
+text-shadow:0 0 20px #62ff0066;
+}
+h2{font-size:18px;letter-spacing:3px}
+.arena{
+display:grid;
+grid-template-columns:1fr 0.65fr 1fr;
+gap:10px;
+align-items:center;
+padding:25px 10px;
+}
+.player{
+background:#101810;
+border:1px solid #91ff00;
+padding:12px 5px;
+border-radius:8px;
+min-width:0;
+}
+.name{
+font-size:clamp(14px,3vw,32px);
+font-weight:bold;
+border-bottom:2px solid #91ff00;
+padding:10px 0;
+overflow-wrap:anywhere;
+}
+.score{
+font-size:clamp(55px,10vw,130px);
+font-weight:900;
+color:#91ff00;
+text-shadow:0 0 25px #65ff0066;
+}
+.deck{
+display:flex;
+justify-content:center;
+gap:5px;
+margin:15px 0;
+}
+.slot{width:32%;min-width:0}
+.slot img{
+width:100%;
+aspect-ratio:1;
+object-fit:contain;
+filter:drop-shadow(0 0 8px #91ff0066);
+}
+.slot img:not([src]){display:none}
+.slot span{
+display:block;
+font-size:12px;
+overflow-wrap:anywhere;
+}
+button{
+background:#172318;
+color:white;
+border:1px solid #91ff00;
+border-radius:6px;
+padding:12px;
+margin:4px;
+font-weight:bold;
+cursor:pointer;
+}
+button:active{background:#91ff00;color:black}
+.controls{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:10px;
+padding:10px;
+}
+.controls button{width:90%}
+input{
+width:95%;
+background:#111;
+color:white;
+border:1px solid #456536;
+padding:10px;
+margin:5px 0;
+border-radius:5px;
+}
+details{
+margin:15px;
+padding:15px;
+background:#101810;
+border:1px solid #456536;
+}
+summary{cursor:pointer;color:#91ff00}
+#status{
+font-size:22px;
+color:#91ff00;
+font-weight:bold;
+padding:15px;
+}
+#winner{
+display:none;
+position:fixed;
+inset:0;
+background:#050b05f5;
+z-index:100;
+align-items:center;
+justify-content:center;
+flex-direction:column;
+color:#91ff00;
+}
+#winner.show{
+display:flex;
+animation:flash .6s ease;
+}
+#winnerName{
+font-size:clamp(28px,7vw,90px);
+overflow-wrap:anywhere;
+}
+@keyframes flash{
+0%{opacity:0;transform:scale(.7)}
+60%{opacity:1;transform:scale(1.05)}
+100%{transform:scale(1)}
+}
+.pulse{animation:pulse .4s ease}
+@keyframes pulse{
+50%{transform:scale(1.25);color:white}
+}
+body.display .controls,
+body.display details,
+body.display .toolbar{display:none}
+footer{padding:25px;color:#72956a;font-size:12px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>D-GENERATION X</h1>
+<h2>DGX BATTLE ARENA</h2>
+<div id="eventTitle">DGX 即時對戰轉播系統</div>
+</header>
+
+<div class="arena">
+<div class="player">
+<div class="name" id="nameA">選手 A</div>
+<div class="deck" id="deckA"></div>
+<div class="score" id="scoreA">0</div>
+</div>
+
+<div>
+<h1>VS</h1>
+<div id="targetText">4 POINTS</div>
+</div>
+
+<div class="player">
+<div class="name" id="nameB">選手 B</div>
+<div class="deck" id="deckB"></div>
+<div class="score" id="scoreB">0</div>
+</div>
+</div>
+
+<div id="status">READY TO BATTLE</div>
+
+<div class="controls" id="controls"></div>
+
+<div class="toolbar">
+<button onclick="undo()">復原上一分</button>
+<button onclick="resetScore()">比分重置</button>
+<button onclick="showDisplay()">轉播模式</button>
+</div>
+
+<details>
+<summary>比賽及選手資料設定</summary>
+
+<input id="eventInput" placeholder="比賽名稱">
+<input id="targetInput" type="number" min="1" value="4" placeholder="勝利分數">
+<input id="inputA" placeholder="選手 A 名稱">
+<input id="inputB" placeholder="選手 B 名稱">
+
+<div id="deckSettings"></div>
+
+<button onclick="saveSettings()">儲存比賽設定</button>
+</details>
+
+<div id="winner">
+<h1>WINNER</h1>
+<h2 id="winnerName"></h2>
+<h2>VICTORY</h2>
+<button onclick="closeWinner()">關閉勝利畫面</button>
+</div>
+
+<footer>DGX OFFICIAL BATTLE SYSTEM</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+let scores=[0,0];
+let target=4;
+let history=[];
+let finished=false;
+
+const types=[
+["旋轉勝利",1],
+["擊飛勝利",2],
+["爆裂勝利",2],
+["極限勝利",3]
+];
+
+["A","B"].forEach((side,i)=>{
+const panel=document.createElement("div");
+const title=document.createElement("h3");
+title.textContent="選手 "+side;
+panel.append(title);
+
+types.forEach(([label,point])=>{
+const btn=document.createElement("button");
+btn.textContent=label+" +"+point;
+btn.onclick=()=>addScore(i,point,label);
+panel.append(btn);
+});
+$("controls").append(panel);
+
+for(let n=1;n<=3;n++){
+const slot=document.createElement("div");
+slot.className="slot";
+slot.innerHTML='<img id="img'+side+n+'"><span id="top'+side+n+'">陀螺 '+n+'</span>';
+$("deck"+side).append(slot);
+
+const group=document.createElement("div");
+group.innerHTML='<h3>選手 '+side+'－陀螺 '+n+'</h3><input id="topInput'+side+n+'" placeholder="陀螺名稱及配置"><input type="file" accept="image/*" id="file'+side+n+'">';
+$("deckSettings").append(group);
+
+$("file"+side+n).onchange=e=>{
+const file=e.target.files[0];
+if(!file)return;
+const reader=new FileReader();
+reader.onload=()=>{$("img"+side+n).src=reader.result};
+reader.readAsDataURL(file);
+};
+}
+});
+
+function saveSettings(){
+$("nameA").textContent=$("inputA").value||"選手 A";
+$("nameB").textContent=$("inputB").value||"選手 B";
+$("eventTitle").textContent=$("eventInput").value||"DGX 即時對戰轉播系統";
+target=Math.max(1,parseInt($("targetInput").value)||4);
+$("targetText").textContent=target+" POINTS";
+
+["A","B"].forEach(side=>{
+for(let n=1;n<=3;n++){
+$("top"+side+n).textContent=$("topInput"+side+n).value||"陀螺 "+n;
+}
+});
+resetScore();
+document.querySelector("details").open=false;
+}
+
+function render(){
+$("scoreA").textContent=scores[0];
+$("scoreB").textContent=scores[1];
+}
+
+function addScore(i,point,label){
+if(finished)return;
+history.push([...scores]);
+scores[i]+=point;
+render();
+
+const el=$(i===0?"scoreA":"scoreB");
+el.classList.remove("pulse");
+void el.offsetWidth;
+el.classList.add("pulse");
+
+$("status").textContent=label+" +"+point;
+
+if(scores[i]>=target){
+finished=true;
+$("winnerName").textContent=$(i===0?"nameA":"nameB").textContent;
+$("winner").classList.add("show");
+$("status").textContent="BATTLE FINISHED";
+}
+}
+
+function closeWinner(){
+$("winner").classList.remove("show");
+}
+
+function undo(){
+if(!history.length)return;
+scores=history.pop();
+finished=false;
+closeWinner();
+render();
+$("status").textContent="比分已復原";
+}
+
+function resetScore(){
+scores=[0,0];
+history=[];
+finished=false;
+closeWinner();
+render();
+$("status").textContent="READY TO BATTLE";
+}
+
+function showDisplay(){
+document.body.classList.add("display");
+$("status").textContent="轉播模式｜點擊此處返回";
+}
+
+$("status").onclick=()=>{
+if(document.body.classList.contains("display")){
+document.body.classList.remove("display");
+$("status").textContent=finished?"BATTLE FINISHED":"READY TO BATTLE";
+}
+};
+</script>
+</body>
+</html>
